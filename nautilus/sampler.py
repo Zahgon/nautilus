@@ -412,97 +412,7 @@ class Sampler():
             limits were reached and True otherwise.
 
         """
-        t_start = time()
-
-        if verbose:
-            if self.n_like == 0:
-                print('Starting the nautilus sampler...')
-            else:
-                print('Resuming nautilus run...')
-            print('Please report issues at github.com/johannesulf/nautilus.')
-            self.print_status(header=True)
-
-        if len(self.bounds) == 0:
-            self.add_bound()
-            self.n_update_iter = -self.n_live
-            self.n_like_iter = 0
-
-        success = (self.explored and np.all(self.shell_n >= n_shell) and
-                   self.n_eff >= n_eff)
-
-        while ((self.n_like < n_like_max) and (time() - t_start < timeout) and
-               not success):
-
-            if not self.explored:
-
-                if ((self.n_update_iter >= self.n_update or
-                     self.n_like_iter >= self.n_like_new_bound) and
-                        np.sum(self.shell_n) > self.n_live):
-                    self.add_bound(verbose=verbose)
-                    self.n_update_iter = 0
-                    self.n_like_iter = 0
-                    if self.filepath is not None:
-                        self.write(self.filepath, overwrite=True)
-
-                self.n_update_iter += self.add_samples(-1, verbose=verbose)
-                self.n_like_iter += self.n_batch
-                if self.filepath is not None:
-                    # Write the complete file if this is the first batch.
-                    if self.n_like == self.n_batch:
-                        self.write(self.filepath, overwrite=True)
-                    self.write_shell_update(self.filepath, -1)
-
-                if self.f_live <= f_live:
-
-                    # If some shells are unoccupied in the end, remove them.
-                    # They will contain close to 0 volume and may never yield a
-                    # point when trying to sample from them.
-                    if np.any(self.shell_n == 0):
-                        for shell in np.flatnonzero(self.shell_n == 0)[::-1]:
-                            self.bounds.pop(shell)
-                            self.points.pop(shell)
-                            self.log_l.pop(shell)
-                            if self.blobs is not None:
-                                self.blobs.pop(shell)
-                            for key in ['shell_n', 'shell_n_sample',
-                                        'shell_n_eff', 'shell_log_l_min',
-                                        'shell_log_l', 'shell_log_v']:
-                                setattr(self, key, np.delete(
-                                    getattr(self, key), shell))
-
-                    self.shell_n_sample_exp = np.copy(self.shell_n_sample)
-                    self.shell_end_exp = np.array(
-                        [len(p) for p in self.points])
-
-                    self.explored = True
-                    self.discard_exploration = discard_exploration
-                    if self.filepath is not None:
-                        self.write(self.filepath, overwrite=True)
-
-            elif np.any(self.shell_n < n_shell):
-                shell = np.flatnonzero(self.shell_n < n_shell)[0]
-                self.add_samples(shell, verbose=verbose)
-                if self.filepath is not None:
-                    self.write_shell_update(self.filepath, shell)
-
-            elif self.n_eff < n_eff:
-                shell = np.argmax(self.shell_log_l + self.shell_log_v -
-                                  0.5 * np.log(self.shell_n) -
-                                  0.5 * np.log(self.shell_n_eff))
-                self.add_samples(shell, verbose=verbose)
-                if self.filepath is not None:
-                    self.write_shell_update(self.filepath, shell)
-
-            success = (self.explored and np.all(self.shell_n >= n_shell) and
-                       self.n_eff >= n_eff)
-
-        if verbose:
-            if success:
-                self.print_status('Finished')
-            else:
-                self.print_status('Stopped')
-
-        return success
+        pass
 
     @property
     def discard_exploration(self):
@@ -514,7 +424,7 @@ class Sampler():
             Whether the exploration phase is discarded.
 
         """
-        return self._discard_exploration
+        pass
 
     @discard_exploration.setter
     def discard_exploration(self, discard_exploration):
@@ -531,12 +441,7 @@ class Sampler():
             If `discard_exploration` is not a bool.
 
         """
-        if not isinstance(discard_exploration, bool):
-            raise ValueError("'discard_exploration' must be a bool.")
-
-        self._discard_exploration = discard_exploration
-        for index in range(len(self.log_l)):
-            self.update_shell_info(index)
+        pass
 
     def posterior(self, return_as_dict=None, equal_weight=False,
                   equal_weight_boost=1.0, return_blobs=False):
@@ -588,63 +493,7 @@ class Sampler():
             not been run in a way that that's possible.
 
         """
-        if return_as_dict is None:
-            if callable(self.prior) and self.pass_dict:
-                return_as_dict = True
-            else:
-                return_as_dict = False
-
-        if self._discard_exploration and self.explored:
-            start = self.shell_end_exp
-        else:
-            start = np.zeros(len(self.points), dtype=int)
-
-        points = np.concatenate([p[s:] for p, s in zip(self.points, start)])
-        log_v = np.repeat(self.shell_log_v -
-                          np.log(np.maximum(self.shell_n, 1)), self.shell_n)
-        log_l = np.concatenate([ll[s:] for ll, s in zip(self.log_l, start)])
-        log_w = log_v + log_l
-        if return_blobs:
-            if self.blobs is None:
-                raise ValueError('No blobs have been calculated.')
-            blobs = np.concatenate([b[s:] for b, s in zip(self.blobs, start)])
-
-        if equal_weight:
-            repeats = np.exp(log_w - np.amax(log_w)) * equal_weight_boost
-            repeats = np.floor(repeats).astype(int) + (
-                self.rng.random(len(repeats)) < repeats - np.floor(repeats)
-            ).astype(int)
-            points = np.repeat(points, repeats, axis=0)
-            log_w = np.zeros(np.sum(repeats))
-            log_l = np.repeat(log_l, repeats, axis=0)
-            if return_blobs:
-                blobs = np.repeat(blobs, repeats, axis=0)
-
-        if callable(self.prior):
-            transform = self.prior
-        else:
-            if return_as_dict:
-                transform = self.prior.unit_to_dictionary
-            else:
-                transform = self.prior.unit_to_physical
-
-        if not self.vectorized and callable(self.prior):
-            points = np.array(list(map(transform, points)))
-        else:
-            points = transform(points)
-
-        if not return_as_dict and callable(self.prior) and self.pass_dict:
-            raise ValueError(
-                'Cannot return points as numpy array. The prior function' +
-                ' only returns dictionaries.')
-
-        # Normalize weights.
-        log_w = log_w - logsumexp(log_w)
-
-        if return_blobs:
-            return points, log_w, log_l, blobs
-        else:
-            return points, log_w, log_l
+        pass
 
     @property
     def n_eff(self):
@@ -656,13 +505,7 @@ class Sampler():
             Estimate of the total effective sample size :math:`N_{\rm eff}`.
 
         """
-        if np.all(self.shell_n_eff == 0):
-            return 0
-        select = self.shell_n_eff > 0
-        sum_w = np.exp(self.shell_log_l + self.shell_log_v -
-                       np.nanmax(self.shell_log_l + self.shell_log_v))[select]
-        sum_w_sq = sum_w**2 / self.shell_n_eff[select]
-        return np.sum(sum_w)**2 / np.sum(sum_w_sq)
+        pass
 
     def effective_sample_size(self):
         r"""Estimate the total effective sample size :math:`N_{\rm eff}`.
@@ -673,10 +516,7 @@ class Sampler():
             Estimate of the total effective sample size :math:`N_{\rm eff}`.
 
         """
-        warn("The function 'effective_sample_size' is deprecated. " +
-             "Please use the property 'n_eff', instead.",
-             DeprecationWarning, stacklevel=2)
-        return self.n_eff
+        pass
 
     @property
     def log_z(self):
@@ -688,10 +528,7 @@ class Sampler():
             Estimate of the global evidence :math:`\log \mathcal{Z}`.
 
         """
-        if np.sum(self.shell_n) == 0:
-            return None
-        select = ~np.isnan(self.shell_log_l)
-        return logsumexp(self.shell_log_l[select] + self.shell_log_v[select])
+        pass
 
     def evidence(self):
         r"""Estimate the global evidence :math:`\log \mathcal{Z}`.
@@ -702,9 +539,7 @@ class Sampler():
             Estimate of the global evidence :math:`\log \mathcal{Z}`.
 
         """
-        warn("The function 'evidence' is deprecated. Please use the " +
-             "property 'log_z', instead.", DeprecationWarning, stacklevel=2)
-        return self.log_z
+        pass
 
     @property
     def eta(self):
@@ -721,13 +556,7 @@ class Sampler():
             Estimate of the asymptotic sampling efficiency.
 
         """
-        shell_log_z = self.shell_log_l + self.shell_log_v
-        shell_eta = self.shell_n_eff / self.shell_n
-        select = ~np.isnan(self.shell_log_l)
-        shell_log_z = shell_log_z[select]
-        shell_eta = shell_eta[select]
-        return np.exp(2 * logsumexp(shell_log_z) - 2 * logsumexp(
-            shell_log_z - 0.5 * np.log(shell_eta)))
+        pass
 
     def asymptotic_sampling_efficiency(self):
         r"""Estimate the asymptotic sampling efficiency :math:`\eta`.
@@ -743,10 +572,7 @@ class Sampler():
             Estimate of the asymptotic sampling efficiency.
 
         """
-        warn("The function 'asymptotic_sampling_efficiency' is deprecated. " +
-             "Please use the property 'log_z', instead.", DeprecationWarning,
-             stacklevel=2)
-        return self.eta
+        pass
 
     def sample_shell(self, index, shell_t=None):
         """Sample a batch of points uniformly from a shell.
@@ -777,57 +603,7 @@ class Sampler():
             returned if `shell_t` is not None.
 
         """
-        if shell_t is not None and index not in [-1, len(self.bounds) - 1]:
-            raise ValueError("'shell_t' must be empty list if not sampling " +
-                             "from the last bound/shell.")
-
-        n_bound = 0
-        n_sample = 0
-        idx_t = np.zeros(0, dtype=int)
-        points_all = []
-
-        with threadpool_limits(limits=1):
-            while n_sample < self.n_batch:
-                points = self.bounds[index].sample(
-                    self.n_batch - n_sample, pool=self.pool_s)
-                n_bound += self.n_batch - n_sample
-
-                # Remove points that are actually in another shell.
-                in_shell = np.ones(len(points), dtype=bool)
-                for bound in self.bounds[index:][1:]:
-                    in_shell = in_shell & ~bound.contains(points)
-                    if np.all(~in_shell):
-                        continue
-                points = points[in_shell]
-
-                # Replace points for which we can use transfer points.
-                replace = np.zeros(len(points), dtype=bool)
-                if shell_t is not None and len(shell_t) > 0:
-                    shell_p = self.shell_association(
-                        points, n_max=len(self.bounds) - 1)
-                    for shell in range(len(self.bounds) - 1):
-                        idx_1 = np.flatnonzero(shell_t == shell)
-                        idx_2 = np.flatnonzero(shell_p == shell)
-                        n = min(len(idx_1), len(idx_2))
-                        if n > 0:
-                            idx_t = np.append(idx_t, self.rng.choice(
-                                idx_1, size=n, replace=False))
-                            shell_t[idx_t] = -1
-                            replace[self.rng.choice(
-                                idx_2, size=n, replace=False)] = True
-
-                points = points[~replace]
-
-                if len(points) > 0:
-                    points_all.append(points)
-                    n_sample += len(points)
-
-        points = np.concatenate(points_all)
-
-        if shell_t is None:
-            return points, n_bound
-        else:
-            return points, n_bound, idx_t
+        pass
 
     def evaluate_likelihood(self, points):
         """Evaluate the likelihood for a given set of points.
@@ -851,61 +627,7 @@ class Sampler():
             not return blobs.
 
         """
-        # Transform points from the unit cube to the input arguments of the
-        # likelihood function.
-        if callable(self.prior):
-            transform = self.prior
-        elif self.pass_dict:
-            transform = self.prior.unit_to_dictionary
-        else:
-            transform = self.prior.unit_to_physical
-
-        if not self.vectorized:
-            args = list(map(transform, np.copy(points)))
-        else:
-            args = list(map(transform, np.array_split(
-                points, 1 if self.pool_l is None else self.pool_l.size)))
-
-        # Evaluate the likelihood.
-        if self.pool_l is not None:
-            result = list(self.pool_l.map(self.likelihood, args))
-        else:
-            result = list(map(self.likelihood, args))
-
-        # Extracts the blobs, if present.
-        if isinstance(result[0], tuple):
-            log_l = [result[i][0] for i in range(len(result))]
-            blobs = [result[i][1:] for i in range(len(result))]
-        else:
-            log_l = result
-            blobs = None
-
-        if self.vectorized:
-            log_l = np.concatenate(log_l)
-        else:
-            log_l = np.array(log_l)
-
-        if blobs is not None:
-            if self.vectorized:
-                blobs = [np.concatenate([
-                    blobs[row][col] for row in range(len(blobs))])
-                    for col in range(len(blobs[0]))]
-            else:
-                blobs = [np.array([
-                    blobs[row][col] for row in range(len(blobs))])
-                    for col in range(len(blobs[0]))]
-            if self.blobs_dtype is None:
-                if len(blobs) > 1:
-                    self.blobs_dtype = [('blob_{}'.format(i), b.dtype) for
-                                        i, b in enumerate(blobs)]
-                else:
-                    self.blobs_dtype = blobs[0].dtype
-            blobs = np.squeeze(
-                np.array(list(zip(*blobs)), dtype=self.blobs_dtype))
-
-        self.n_like += len(log_l)
-
-        return log_l, blobs
+        pass
 
     def update_shell_info(self, index):
         """Update the shell information for calculation of summary statistics.
@@ -916,31 +638,7 @@ class Sampler():
             Index of the shell.
 
         """
-        shell_n_sample = self.shell_n_sample[index]
-
-        if self._discard_exploration and self.explored:
-            start = self.shell_end_exp[index]
-            shell_n_sample -= self.shell_n_sample_exp[index]
-        else:
-            start = 0
-
-        log_l = self.log_l[index][start:]
-        shell_n = len(log_l)
-        self.shell_n[index] = shell_n
-
-        if self.shell_n[index] > 0:
-            self.shell_log_v[index] = (self.bounds[index].log_v +
-                                       np.log(shell_n / shell_n_sample))
-            self.shell_log_l[index] = logsumexp(log_l) - np.log(shell_n)
-            if not np.all(log_l == -np.inf):
-                self.shell_n_eff[index] = np.exp(2 * logsumexp(log_l) -
-                                                 logsumexp(2 * log_l))
-            else:
-                self.shell_n_eff[index] = len(log_l)
-        else:
-            self.shell_log_v[index] = -np.inf
-            self.shell_log_l[index] = np.nan
-            self.shell_n_eff[index] = 0
+        pass
 
     def print_status(self, status='', header=False, end='\n'):
         """Print current summary statistics.
@@ -955,29 +653,7 @@ class Sampler():
             String printed at the end. Default is newline.
 
         """
-        if header:
-            data = ['Status', 'Bounds', 'Ellipses', 'Networks', 'Calls',
-                    'f_live', 'N_eff', 'log Z']
-        else:
-            data = [status, len(self.bounds)]
-            if len(self.bounds) > 1:
-                data.extend([self.bounds[-1].n_ell, self.bounds[-1].n_net])
-            else:
-                data.extend([0, 0])
-            data.extend([self.n_like, self.f_live, self.n_eff, self.log_z])
-
-            fmt = ['{}', '{:d}', '{:d}', '{:d}', '{:d}', '{:.4f}', '{:.0f}',
-                   '{:+.2f}']
-            for i in range(len(data)):
-                data[i] = 'N/A' if data[i] is None else fmt[i].format(data[i])
-
-        for i, length in enumerate([9, 6, 8, 8, 8, 6, 5, 7]):
-            data[i] = '{:<{}}'.format(data[i], length)
-
-        output = ' | '.join(data)
-        width = get_terminal_size((80, 24)).columns
-        output = output.ljust(width)[:width]
-        print(output, end=end, flush=True)
+        pass
 
     def add_bound(self, verbose=False):
         """Try building a new bound from existing points.
@@ -996,99 +672,7 @@ class Sampler():
             Whether a new bound has been added.
 
         """
-        # If this is the first bound, use the UnitCube bound.
-        if len(self.bounds) == 0:
-            log_l_min = -np.inf
-            self.bounds.append(UnitCube.compute(self.n_dim, rng=self.rng))
-            success = True
-        else:
-            if verbose:
-                self.print_status('Bounding', end='\r')
-            log_l = np.concatenate(self.log_l)
-            points = np.concatenate(self.points)[np.argsort(log_l)]
-            log_l = np.sort(log_l)
-            log_l_min = log_l[-self.n_live]
-
-            # If log_l_min is part of a likelihood plateau and there exist
-            # enough points above the plateau, skip the plateau.
-            if (np.sum(log_l == log_l_min) > 1 and
-                    np.sum(log_l > log_l_min) >= self.n_points_min):
-                log_l_min = np.amin(log_l[log_l > log_l_min])
-
-            # If there are no points below the plateau, don't zoom in.
-            if np.all(log_l >= log_l_min):
-                success = False
-            else:
-                with threadpool_limits(limits=1):
-                    bound = NautilusBound.compute(
-                        points, log_l, log_l_min, self.log_v_live,
-                        enlarge_per_dim=self.enlarge_per_dim,
-                        n_points_min=self.n_points_min,
-                        split_threshold=self.split_threshold,
-                        periodic=self.periodic,
-                        n_networks=self.n_networks,
-                        neural_network_kwargs=self.neural_network_kwargs,
-                        pool=self.pool_s, rng=self.rng)
-                    bound.sample(1000, return_points=False, pool=self.pool_s)
-
-                # Only accept a new bound if it's smaller.
-                if bound.log_v < self.bounds[-1].log_v:
-                    self.bounds.append(bound)
-                    success = True
-                else:
-                    success = False
-
-        if success:
-            self.shell_n = np.append(self.shell_n, 0)
-            self.shell_n_sample = np.append(self.shell_n_sample, 0)
-            self.shell_n_eff = np.append(self.shell_n_eff, 0)
-            self.shell_log_l = np.append(self.shell_log_l, np.nan)
-            self.shell_log_v = np.append(self.shell_log_v, np.nan)
-            self.shell_log_l_min = np.append(self.shell_log_l_min, log_l_min)
-            self.points.append(np.zeros((0, self.n_dim)))
-            self.log_l.append(np.zeros(0))
-            if self.blobs is not None:
-                self.blobs.append(
-                    np.zeros(self.blobs[-1][:0].shape, dtype=self.blobs_dtype))
-        else:
-            self.shell_log_l_min[-1] = log_l_min
-            return False
-
-        # Check which points points from previous shells could be transferred
-        # to the new bound.
-        if len(self.bounds) > 1:
-
-            self.shell_t = []
-            self.points_t = []
-            self.log_l_t = []
-            if self.blobs is not None:
-                self.blobs_t = []
-
-            for shell in range(len(self.bounds) - 1):
-
-                in_bound = self.bounds[-1].contains(self.points[shell])
-                self.shell_t.append(np.repeat(shell, np.sum(in_bound)))
-
-                self.points_t.append(self.points[shell][in_bound])
-                self.points[shell] = self.points[shell][~in_bound]
-
-                self.log_l_t.append(self.log_l[shell][in_bound])
-                self.log_l[shell] = self.log_l[shell][~in_bound]
-
-                if self.blobs is not None:
-                    self.blobs_t.append(self.blobs[shell][in_bound])
-                    self.blobs[shell] = self.blobs[shell][~in_bound]
-
-                self.shell_n[shell] -= np.sum(in_bound)
-                self.update_shell_info(shell)
-
-            self.shell_t = np.concatenate(self.shell_t)
-            self.points_t = np.concatenate(self.points_t)
-            self.log_l_t = np.concatenate(self.log_l_t)
-            if self.blobs is not None:
-                self.blobs_t = np.concatenate(self.blobs_t)
-
-        return True
+        pass
 
     def add_samples(self, shell, verbose=False):
         """Add samples to a shell.
@@ -1109,39 +693,7 @@ class Sampler():
             likelihood threshold of the bound.
 
         """
-        if verbose:
-            self.print_status('Sampling', end='\r')
-
-        if shell == -1 and len(self.shell_t) > 0:
-            points, n_bound, idx_t = self.sample_shell(-1, self.shell_t)
-            assert len(points) + len(idx_t) == n_bound
-            if verbose:
-                self.print_status('Computing', end='\r')
-            if len(idx_t) > 0:
-                self.points[-1] = np.concatenate((
-                    self.points[-1], self.points_t[idx_t]))
-                self.log_l[-1] = np.concatenate((
-                    self.log_l[-1], self.log_l_t[idx_t]))
-                if self.blobs is not None:
-                    self.blobs[-1] = np.concatenate((
-                        self.blobs[-1], self.blobs_t[idx_t]))
-        else:
-            points, n_bound = self.sample_shell(shell)
-            if verbose:
-                self.print_status('Computing', end='\r')
-
-        self.shell_n_sample[shell] += n_bound
-        log_l, blobs = self.evaluate_likelihood(points)
-        self.points[shell] = np.append(self.points[shell], points, axis=0)
-        self.log_l[shell] = np.append(self.log_l[shell], log_l, axis=0)
-        if blobs is not None:
-            if self.blobs is None:
-                self.blobs = [blobs]
-            else:
-                self.blobs[shell] = np.append(self.blobs[shell], blobs, axis=0)
-        self.update_shell_info(shell)
-
-        return np.sum(log_l >= self.shell_log_l_min[shell])
+        pass
 
     @property
     def f_live(self):
@@ -1155,18 +707,7 @@ class Sampler():
             Estimate of the fraction of the evidence in the live set.
 
         """
-        if self.explored:
-            return None
-        elif np.sum(self.shell_n) == 0:
-            return 1.0
-        else:
-            log_v = np.repeat(
-                self.shell_log_v - np.log(np.maximum(self.shell_n, 1)),
-                self.shell_n)
-            log_l = np.concatenate(self.log_l)
-            log_w = log_v + log_l
-            log_w_live = log_w[np.argsort(log_l)][-self.n_live:]
-            return np.exp(logsumexp(log_w_live) - logsumexp(log_w))
+        pass
 
     @property
     def log_v_live(self):
@@ -1178,16 +719,7 @@ class Sampler():
             Estimate of the volume in the live set.
 
         """
-        if len(self.bounds) == 0:
-            return 1.0
-        else:
-            log_l = np.concatenate(self.log_l)
-            log_v = np.repeat(
-                self.shell_log_v - np.log(np.maximum(self.shell_n, 1)),
-                self.shell_n)
-            log_v_live = log_v[np.argsort(log_l)][-self.n_live:]
-
-            return logsumexp(log_v_live)
+        pass
 
     def shell_association(self, points, n_max=None):
         """Determine the shells each point belongs to.
@@ -1207,18 +739,7 @@ class Sampler():
             Shell association for each point.
 
         """
-        if n_max is None:
-            n_max = len(self.bounds)
-
-        shell = np.repeat(-1, len(points))
-        for i, bound in reversed(list(enumerate(self.bounds[:n_max]))):
-            mask = shell >= 0
-            if np.all(mask):
-                break
-            mask[~mask] = ~bound.contains(points[~mask])
-            shell[~mask] = i
-
-        return shell
+        pass
 
     def shell_bound_occupation(self, fractional=True):
         """Determine how many points of each shell are also part of each bound.
@@ -1239,16 +760,7 @@ class Sampler():
             :math:`i` and otherwise it is the absolute number.
 
         """
-        m = np.zeros((len(self.bounds), len(self.bounds)), dtype=int)
-
-        for i, points in enumerate(self.points):
-            for k, bound in enumerate(self.bounds):
-                m[i, k] = np.sum(bound.contains(points))
-
-        if fractional:
-            m = m / np.diag(m)[:, np.newaxis]
-
-        return m
+        pass
 
     def write(self, filepath, overwrite=False):
         """Write the sampler to disk.
@@ -1268,68 +780,7 @@ class Sampler():
             If file exists and `overwrite` is False.
 
         """
-        filepath = Path(filepath)
-
-        if filepath.suffix not in ['.h5', '.hdf5']:
-            raise ValueError("File ending must '.h5' or '.hdf5'.")
-
-        if filepath.exists():
-            if not overwrite:
-                raise RuntimeError(
-                    "File {} already exists.".format(str(filepath)))
-            else:
-                filepath.unlink()
-
-        filepath.parent.mkdir(parents=True, exist_ok=True)
-
-        fstream = h5py.File(filepath, 'x')
-        group = fstream.create_group('sampler')
-
-        for key in ['n_dim', 'n_live', 'n_update', 'n_like_new_bound',
-                    'enlarge_per_dim', 'n_points_min', 'split_threshold',
-                    'n_networks', 'n_batch', 'vectorized', 'pass_dict',
-                    'n_like', 'explored', '_discard_exploration', 'shell_n',
-                    'shell_n_sample', 'shell_n_eff', 'shell_log_l_min',
-                    'shell_log_l', 'shell_log_v', 'shell_n_sample_exp',
-                    'shell_end_exp', 'n_update_iter', 'n_like_iter']:
-            group.attrs[key] = getattr(self, key)
-
-        for key in self.neural_network_kwargs.keys():
-            group.attrs['neural_network_{}'.format(key)] =\
-                self.neural_network_kwargs[key]
-
-        for shell in range(len(self.bounds)):
-            group.create_dataset(
-                'points_{}'.format(shell), data=self.points[shell],
-                maxshape=(None, self.n_dim))
-            group.create_dataset(
-                'log_l_{}'.format(shell), data=self.log_l[shell],
-                maxshape=(None, ))
-            if self.blobs is not None:
-                maxshape = list(self.blobs[shell].shape)
-                maxshape[0] = None
-                group.create_dataset(
-                    'blobs_{}'.format(shell), data=self.blobs[shell],
-                    maxshape=tuple(maxshape))
-
-        group.create_dataset('points_t', data=self.points_t,
-                             maxshape=(None, self.n_dim))
-        group.create_dataset('shell_t', data=self.shell_t, maxshape=(None, ))
-        group.create_dataset('log_l_t', data=self.log_l_t, maxshape=(None, ))
-        if self.blobs_t is not None:
-            group.create_dataset('blobs_t', data=self.blobs_t,
-                                 maxshape=tuple(maxshape))
-
-        for i, bound in enumerate(self.bounds):
-            bound.write(fstream.create_group('bound_{}'.format(i)))
-
-        rng_state = self.rng.bit_generator.state
-        group.attrs['rng_state'] = str(rng_state['state']['state'])
-        group.attrs['rng_inc'] = str(rng_state['state']['inc'])
-        group.attrs['rng_has_uint32'] = rng_state['has_uint32']
-        group.attrs['rng_uinteger'] = rng_state['uinteger']
-
-        fstream.close()
+        pass
 
     def write_shell_update(self, filepath, shell):
         """Update the sampler data for a single shell.
@@ -1342,36 +793,4 @@ class Sampler():
             Shell index for which to write the upate.
 
         """
-        if shell < 0:
-            shell = len(self.bounds) + shell
-        fstream = h5py.File(Path(filepath), 'r+')
-        group = fstream['sampler']
-
-        for key in ['n_like', 'shell_n', 'shell_n_sample', 'shell_n_eff',
-                    'shell_log_l_min', 'shell_log_l', 'shell_log_v',
-                    'n_update_iter', 'n_like_iter']:
-            group.attrs[key] = getattr(self, key)
-
-        group['points_{}'.format(shell)].resize(self.points[shell].shape)
-        group['points_{}'.format(shell)][...] = self.points[shell]
-        group['log_l_{}'.format(shell)].resize(self.log_l[shell].shape)
-        group['log_l_{}'.format(shell)][...] = self.log_l[shell]
-        if self.blobs is not None:
-            group['blobs_{}'.format(shell)].resize(self.blobs[shell].shape)
-            group['blobs_{}'.format(shell)][...] = self.blobs[shell]
-
-        for key in ['points_t', 'shell_t', 'log_l_t', 'blobs_t']:
-            if getattr(self, key) is not None:
-                group[key].resize(getattr(self, key).shape)
-                group[key][...] = getattr(self, key)
-
-        if isinstance(self.bounds[shell], NautilusBound):
-            self.bounds[shell].update(fstream['bound_{}'.format(shell)])
-
-        rng_state = self.rng.bit_generator.state
-        group.attrs['rng_state'] = str(rng_state['state']['state'])
-        group.attrs['rng_inc'] = str(rng_state['state']['inc'])
-        group.attrs['rng_has_uint32'] = rng_state['has_uint32']
-        group.attrs['rng_uinteger'] = rng_state['uinteger']
-
-        fstream.close()
+        pass

@@ -38,15 +38,7 @@ class UnitCube():
             The bound.
 
         """
-        bound = cls()
-        bound.n_dim = n_dim
-
-        if rng is None:
-            bound.rng = np.random.default_rng()
-        else:
-            bound.rng = rng
-
-        return bound
+        pass
 
     def contains(self, points):
         """Check whether points are contained in the bound.
@@ -64,7 +56,7 @@ class UnitCube():
             contained in the bound.
 
         """
-        return np.all((points >= 0) & (points < 1), axis=-1)
+        pass
 
     def sample(self, n_points=100, pool=None):
         """Sample points from the bound.
@@ -82,8 +74,7 @@ class UnitCube():
             Points as two-dimensional array of shape (n_points, n_dim).
 
         """
-        points = self.rng.random(size=(n_points, self.n_dim))
-        return points
+        pass
 
     @property
     def log_v(self):
@@ -95,7 +86,7 @@ class UnitCube():
             The natural log of the volume of the bound.
 
         """
-        return 0
+        pass
 
     def write(self, group):
         """Write the bound to an HDF5 group.
@@ -106,8 +97,7 @@ class UnitCube():
             HDF5 group to write to.
 
         """
-        group.attrs['type'] = 'UnitCube'
-        group.attrs['n_dim'] = self.n_dim
+        pass
 
     @classmethod
     def read(cls, group, rng=None):
@@ -126,16 +116,7 @@ class UnitCube():
             The bound.
 
         """
-        bound = cls()
-
-        if rng is None:
-            bound.rng = np.random.default_rng()
-        else:
-            bound.rng = rng
-
-        bound.n_dim = group.attrs['n_dim']
-
-        return bound
+        pass
 
     def reset(self, rng=None):
         """Reset random number generation and any progress, if applicable.
@@ -147,8 +128,7 @@ class UnitCube():
             generation is not reset. Default is None.
 
         """
-        if rng is not None:
-            self.rng = rng
+        pass
 
 
 def invert_symmetric_positive_semidefinite_matrix(m):
@@ -288,32 +268,7 @@ class Ellipsoid():
             The bound.
 
         """
-        bound = cls()
-        bound.n_dim = points.shape[1]
-
-        if enlarge_per_dim < 1.0:
-            raise ValueError(
-                "The 'enlarge_per_dim' factor cannot be smaller than unity.")
-
-        if not points.shape[0] > bound.n_dim:
-            raise ValueError('Number of points must be larger than number ' +
-                             'dimensions.')
-
-        with threadpool_limits(limits=1):
-            bound.c, bound.A, A_inv = minimum_volume_enclosing_ellipsoid(
-                points)
-
-        bound.A /= enlarge_per_dim**2.0
-        A_inv *= enlarge_per_dim**2.0
-        bound.B = np.linalg.cholesky(A_inv)
-        bound.B_inv = np.linalg.inv(bound.B)
-
-        if rng is None:
-            bound.rng = np.random.default_rng()
-        else:
-            bound.rng = rng
-
-        return bound
+        pass
 
     def transform(self, points, inverse=False):
         """Transform points into the coordinate frame of the ellipsoid.
@@ -336,10 +291,7 @@ class Ellipsoid():
             Transformed points.
 
         """
-        if not inverse:
-            return np.einsum('ij, ...j', self.B_inv, points - self.c)
-        else:
-            return np.einsum('ij, ...j', self.B, points) + self.c
+        pass
 
     def contains(self, points):
         """Check whether points are contained in the bound.
@@ -357,7 +309,7 @@ class Ellipsoid():
             contained in the bound.
 
         """
-        return np.sum(self.transform(points)**2, axis=-1) < 1
+        pass
 
     def sample(self, n_points=100):
         """Sample points from the bound.
@@ -373,12 +325,7 @@ class Ellipsoid():
             Points as two-dimensional array of shape (n_points, n_dim).
 
         """
-        points = self.rng.normal(size=(n_points, self.n_dim))
-        points = points / np.sqrt(np.sum(points**2, axis=1))[:, np.newaxis]
-        points *= self.rng.uniform(size=n_points)[:, np.newaxis]**(
-            1.0 / self.n_dim)
-        points = self.transform(points, inverse=True)
-        return points
+        pass
 
     @property
     def log_v(self):
@@ -390,8 +337,7 @@ class Ellipsoid():
             The natural log of the volume.
 
         """
-        return (np.linalg.slogdet(self.B)[1] + self.n_dim * np.log(2.) +
-                self.n_dim * gammaln(1.5) - gammaln(self.n_dim / 2.0 + 1))
+        pass
 
     def write(self, group):
         """Write the bound to an HDF5 group.
@@ -402,9 +348,7 @@ class Ellipsoid():
             HDF5 group to write to.
 
         """
-        group.attrs['type'] = 'Ellipsoid'
-        for key in ['n_dim', 'c', 'A', 'B', 'B_inv']:
-            group.attrs[key] = getattr(self, key)
+        pass
 
     @classmethod
     def read(cls, group, rng=None):
@@ -423,17 +367,7 @@ class Ellipsoid():
             The bound.
 
         """
-        bound = cls()
-
-        if rng is None:
-            bound.rng = np.random.default_rng()
-        else:
-            bound.rng = rng
-
-        for key in ['n_dim', 'c', 'A', 'B', 'B_inv']:
-            setattr(bound, key, group.attrs[key])
-
-        return bound
+        pass
 
     def reset(self, rng=None):
         """Reset random number generation and any progress, if applicable.
@@ -445,8 +379,7 @@ class Ellipsoid():
             generation is not reset. Default is None.
 
         """
-        if rng is not None:
-            self.rng = rng
+        pass
 
 
 class UnitCubeEllipsoidMixture():
@@ -488,79 +421,7 @@ class UnitCubeEllipsoidMixture():
             The bound.
 
         """
-        bound = cls()
-        bound.n_dim = points.shape[1]
-
-        kwargs = dict(enlarge_per_dim=enlarge_per_dim, rng=rng)
-
-        # First, start by sampling all dimensions using an ellipsoid..
-        ellipsoid = Ellipsoid.compute(points, **kwargs)
-        bound.dim_cube = np.zeros(bound.n_dim, dtype=bool)
-
-        # Sample dimensions from the unit cube until volume doesn't decrease.
-        while np.sum(~bound.dim_cube) > 1:
-            c = ellipsoid.c
-            A_inv = np.linalg.inv(ellipsoid.A)
-
-            # Start by projecting the current ellipsoid along each dimension to
-            # estimate dropping which dimension is most likely to lead to the
-            # biggest volume reduction.
-            log_v = np.zeros(np.sum(~bound.dim_cube))
-            for i in range(np.sum(~bound.dim_cube)):
-                points_proj = np.delete(points[:, ~bound.dim_cube], i, axis=1)
-                c_proj = np.delete(c, i)
-                A_inv_proj = np.delete(np.delete(A_inv, i, axis=0), i, axis=1)
-                A_proj = np.linalg.inv(A_inv_proj)
-                scale = np.amax(np.einsum('...i,ij,...j', points_proj - c_proj,
-                                A_proj, points_proj - c_proj))
-                A_proj /= scale
-                log_v[i] = np.linalg.slogdet(np.linalg.inv(A_proj))[1]
-
-            dim = np.arange(bound.n_dim)[~bound.dim_cube][np.argmin(log_v)]
-            bound.dim_cube[dim] = True
-            ellipsoid_proj = Ellipsoid.compute(
-                points[:, ~bound.dim_cube], **kwargs)
-
-            if ellipsoid_proj.log_v < ellipsoid.log_v:
-                ellipsoid = ellipsoid_proj
-            else:
-                bound.dim_cube[dim] = False
-                break
-
-        # The above algorithm will not necessarily find the optimal combination
-        # of which dimensions to sample from the unit cube. In particular, the
-        # ellipsoid may have a volume larger than the unit cube. If that's the
-        # case, start from the unit cube and add dimensions to sample from
-        # ellipsoids until volume doesn't decrease.
-        if ellipsoid.log_v > 0:
-            ellipsoid = UnitCube.compute(points)
-            bound.dim_cube = np.ones(bound.n_dim, dtype=bool)
-            # Check which dimensions are better sampled from an ellipsoid,
-            # i.e., have smaller volumes.
-            tested = np.zeros(bound.n_dim, dtype=bool)
-            while ~np.all(tested):
-                for dim in np.arange(bound.n_dim)[~tested]:
-                    bound.dim_cube[dim] = False
-                    tested[dim] = True
-                    ellipsoid_test = Ellipsoid.compute(
-                        points[:, ~bound.dim_cube], **kwargs)
-                    if ellipsoid.log_v > ellipsoid_test.log_v:
-                        ellipsoid = ellipsoid_test
-                        tested[bound.dim_cube] = False
-                    else:
-                        bound.dim_cube[dim] = True
-
-        if np.any(bound.dim_cube):
-            bound.cube = UnitCube.compute(np.sum(bound.dim_cube), rng=rng)
-        else:
-            bound.cube = None
-
-        if np.all(bound.dim_cube):
-            bound.ellipsoid = None
-        else:
-            bound.ellipsoid = ellipsoid
-
-        return bound
+        pass
 
     def transform(self, points):
         """Transform points into the frame of the cube-ellipsoid mixture.
@@ -582,14 +443,7 @@ class UnitCubeEllipsoidMixture():
             Transformed points.
 
         """
-        points_t = np.copy(points)
-        if self.cube is not None:
-            idx = np.arange(self.n_dim)[self.dim_cube]
-            points_t[:, idx] = points[:, idx] * 2 - 1
-        if self.ellipsoid is not None:
-            idx = np.arange(self.n_dim)[~self.dim_cube]
-            points_t[:, idx] = self.ellipsoid.transform(points[:, idx])
-        return points_t
+        pass
 
     def contains(self, points):
         """Check whether points are contained in the bound.
@@ -607,14 +461,7 @@ class UnitCubeEllipsoidMixture():
             contained in the bound.
 
         """
-        in_bound = np.ones(points.shape[:-1], dtype=bool)
-        if self.cube is not None:
-            idx = np.arange(self.n_dim)[self.dim_cube]
-            in_bound = in_bound & self.cube.contains(points[..., idx])
-        if self.ellipsoid is not None:
-            idx = np.arange(self.n_dim)[~self.dim_cube]
-            in_bound = in_bound & self.ellipsoid.contains(points[..., idx])
-        return in_bound
+        pass
 
     def sample(self, n_points=100):
         """Sample points from the bound.
@@ -630,14 +477,7 @@ class UnitCubeEllipsoidMixture():
             Points as two-dimensional array of shape (n_points, n_dim).
 
         """
-        points = np.zeros((n_points, self.n_dim))
-        if self.cube is not None:
-            idx = np.arange(self.n_dim)[self.dim_cube]
-            points[:, idx] = self.cube.sample(n_points)
-        if self.ellipsoid is not None:
-            idx = np.arange(self.n_dim)[~self.dim_cube]
-            points[:, idx] = self.ellipsoid.sample(n_points)
-        return points
+        pass
 
     @property
     def log_v(self):
@@ -649,10 +489,7 @@ class UnitCubeEllipsoidMixture():
             The natural log of the volume.
 
         """
-        if self.ellipsoid is None:
-            return 0
-        else:
-            return self.ellipsoid.log_v
+        pass
 
     def write(self, group):
         """Write the bound to an HDF5 group.
@@ -663,14 +500,7 @@ class UnitCubeEllipsoidMixture():
             HDF5 group to write to.
 
         """
-        group.attrs['type'] = 'UnitCubeEllipsoidMixture'
-        group.attrs['n_dim'] = self.n_dim
-
-        group.create_dataset('dim_cube', data=self.dim_cube)
-        if self.cube is not None:
-            self.cube.write(group.create_group('cube'))
-        if self.ellipsoid is not None:
-            self.ellipsoid.write(group.create_group('ellipsoid'))
+        pass
 
     @classmethod
     def read(cls, group, rng=None):
@@ -689,25 +519,7 @@ class UnitCubeEllipsoidMixture():
             The bound.
 
         """
-        bound = cls()
-
-        if rng is None:
-            rng = np.random.default_rng()
-
-        bound.n_dim = group.attrs['n_dim']
-        bound.dim_cube = np.array(group['dim_cube'])
-
-        if np.any(bound.dim_cube):
-            bound.cube = UnitCube.read(group['cube'], rng=rng)
-        else:
-            bound.cube = None
-
-        if not np.all(bound.dim_cube):
-            bound.ellipsoid = Ellipsoid.read(group['ellipsoid'], rng=rng)
-        else:
-            bound.ellipsoid = None
-
-        return bound
+        pass
 
     def reset(self, rng=None):
         """Reset random number generation and any progress, if applicable.
@@ -719,8 +531,4 @@ class UnitCubeEllipsoidMixture():
             generation is not reset. Default is None.
 
         """
-        if rng is not None:
-            if self.ellipsoid is not None:
-                self.ellipsoid.reset(rng)
-            if self.cube is not None:
-                self.cube.reset(rng)
+        pass

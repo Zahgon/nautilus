@@ -27,17 +27,7 @@ def ellipsoids_overlap(ellipsoids):
         True, if there is overlap between ellipoids and False otherwise.
 
     """
-    c = [ellipsoid.c for ellipsoid in ellipsoids]
-    A_inv = [np.linalg.inv(ellipsoid.A) for ellipsoid in ellipsoids]
-
-    for i_1, i_2 in itertools.combinations(range(len(c)), 2):
-        d = c[i_1] - c[i_2]
-        def k(s): return (1 - np.dot(np.dot(
-            d, np.linalg.inv(A_inv[i_1] / (1 - s) + A_inv[i_2] / s)), d))
-        if minimize(k, 0.5, bounds=[(1e-9, 1-1e-9)]).fun > 0:
-            return True
-
-    return False
+    pass
 
 
 class Union():
@@ -114,41 +104,7 @@ class Union():
             The bound.
 
         """
-        bound = cls()
-        bound.n_dim = points.shape[1]
-        bound.enlarge_per_dim = enlarge_per_dim
-
-        if n_points_min is None:
-            bound.n_points_min = bound.n_dim + 1
-        else:
-            if n_points_min < bound.n_dim + 1:
-                raise ValueError('The number of points per bound must be ' +
-                                 'larger than the number of dimensions.')
-            bound.n_points_min = n_points_min
-
-        if not unit:
-            bound.cube = None
-        else:
-            bound.cube = UnitCube.compute(
-                bound.n_dim, rng=rng)
-
-        bound.points_bounds = [points]
-        bound.bounds = [bound_class.compute(
-            points, enlarge_per_dim=enlarge_per_dim,
-            rng=rng)]
-        bound.log_v_all = np.array([bound.bounds[0].log_v])
-        bound.block = np.atleast_1d(len(points) < 2 * bound.n_points_min)
-
-        bound.points = np.zeros((0, points.shape[1]))
-        bound.n_sample = 0
-        bound.n_reject = 0
-
-        if rng is None:
-            bound.rng = np.random.default_rng()
-        else:
-            bound.rng = rng
-
-        return bound
+        pass
 
     def split(self, allow_overlap=True):
         """Split the largest bound in the union.
@@ -172,61 +128,7 @@ class Union():
             Whether it was possible to split any bound.
 
         """
-        if not allow_overlap and not isinstance(self.bounds[0], Ellipsoid):
-            raise ValueError("'allow_overlap' can only be False if " +
-                             "bounds are ellipsoids.")
-
-        if not np.any(~self.block):
-            return False
-
-        index = np.argmax(np.where(~self.block, self.log_v_all, -np.inf))
-        points = self.bounds[index].transform(self.points_bounds[index])
-
-        gmm = GaussianMixture(
-            n_components=2, n_init=10,
-            random_state=self.rng.integers(2**32 - 1)).fit(points)
-        p = np.vstack([multivariate_normal.logpdf(
-            points, mean=gmm.means_[i], cov=gmm.covariances_[i]) +
-            np.log(gmm.weights_[i]) for i in range(2)]).T
-
-        labels = np.argmax(p, axis=1)
-        # If one of the clusters has less than n_points_min members, re-assign
-        # the most likely members from the larger cluster to the smaller one.
-        if not np.all(np.bincount(labels) >= self.n_points_min):
-            label = np.argmin(np.bincount(labels))
-            labels[np.argsort(-p[:, label])[:self.n_points_min]] = label
-
-        new_bounds = []
-        points = self.points_bounds[index]
-        for label in [0, 1]:
-            new_bounds.append(type(self.bounds[0]).compute(
-                points[labels == label], enlarge_per_dim=self.enlarge_per_dim,
-                rng=self.rng))
-
-        if not allow_overlap and ellipsoids_overlap(
-                self.bounds[:index] + self.bounds[index+1:] + new_bounds):
-            return False
-
-        if (logsumexp([new_bounds[0].log_v, new_bounds[1].log_v]) >
-                self.bounds[index].log_v):
-            self.block[index] = True
-            return self.split(allow_overlap=allow_overlap)
-
-        self.points_bounds.pop(index)
-        self.points_bounds.append(points[labels == 0])
-        self.points_bounds.append(points[labels == 1])
-        self.bounds.pop(index)
-        self.bounds = self.bounds + new_bounds
-        self.log_v_all = np.array([bound.log_v for bound in self.bounds])
-        self.block = np.concatenate(
-            (np.delete(self.block, index),
-             [len(self.points_bounds[-2]) < 2 * self.n_points_min,
-              len(self.points_bounds[-1]) < 2 * self.n_points_min]))
-
-        # Reset the sampling.
-        self.reset()
-
-        return True
+        pass
 
     def trim(self, threshold=1e3):
         """Drop the lowest-density bound, if possible.
@@ -247,24 +149,7 @@ class Union():
             if there is only one bound in the union.
 
         """
-        if len(self.bounds) == 1:
-            return False
-
-        log_n = np.array([np.log(len(points)) for points in
-                          self.points_bounds])
-        log_v = np.array([bound.log_v for bound in self.bounds])
-        log_r = log_n - log_v
-        index = np.argmin(log_r)
-
-        if log_r[index] - np.median(np.delete(log_r, index)) < -np.log(
-                threshold):
-            self.points_bounds.pop(index)
-            self.bounds.pop(index)
-            self.log_v_all = np.array([bound.log_v for bound in self.bounds])
-            self.reset()
-            return True
-        else:
-            return False
+        pass
 
     def contains(self, points):
         """Check whether points are contained in the bound.
@@ -282,11 +167,7 @@ class Union():
             contained in the bound.
 
         """
-        in_bound = np.any([bound.contains(points) for bound in self.bounds],
-                          axis=0)
-        if self.cube is not None:
-            in_bound = in_bound & self.cube.contains(points)
-        return in_bound
+        pass
 
     def sample(self, n_points=100):
         """Sample points from the bound.
@@ -302,29 +183,7 @@ class Union():
             Points as two-dimensional array of shape (n_points, n_dim).
 
         """
-        while len(self.points) < n_points:
-            n_sample = 1000
-
-            p = np.exp(np.array(self.log_v_all) - logsumexp(self.log_v_all))
-            n_per_bound = self.rng.multinomial(n_sample, p)
-
-            points = np.vstack([bound.sample(n) for bound, n in
-                                zip(self.bounds, n_per_bound)])
-            if self.cube is not None:
-                points = points[self.cube.contains(points)]
-            self.rng.shuffle(points)
-            n_bound = np.sum([bound.contains(points) for bound in self.bounds],
-                             axis=0)
-            p = 1 - 1.0 / n_bound
-            points = points[self.rng.random(size=len(points)) > p]
-            self.points = np.vstack([self.points, points])
-
-            self.n_sample += n_sample
-            self.n_reject += n_sample - len(points)
-
-        points = self.points[:n_points]
-        self.points = self.points[n_points:]
-        return points
+        pass
 
     @property
     def log_v(self):
@@ -336,11 +195,7 @@ class Union():
             The natural log of the volume.
 
         """
-        if self.n_sample == 0:
-            self.sample()
-
-        return logsumexp(self.log_v_all) + np.log(
-            1.0 - self.n_reject / self.n_sample)
+        pass
 
     def write(self, group):
         """Write the bound to an HDF5 group.
@@ -351,23 +206,7 @@ class Union():
             HDF5 group to write to.
 
         """
-        group.attrs['type'] = 'MultiEllipsoid'
-        for key in ['n_dim', 'log_v_all', 'enlarge_per_dim', 'n_points_min',
-                    'n_sample', 'n_reject']:
-            group.attrs[key] = getattr(self, key)
-
-        group.attrs['unit'] = self.cube is not None
-        if self.cube is not None:
-            self.cube.write(group.create_group('cube'))
-
-        group.attrs['bound_class'] = self.bounds[0].__class__.__name__
-        for i, bound in enumerate(self.bounds):
-            bound.write(group.create_group('bound_{}'.format(i)))
-
-        for i, points in enumerate(self.points_bounds):
-            group.create_dataset('points_bound_{}'.format(i), data=points)
-        group.create_dataset('points', data=self.points,
-                             maxshape=(None, self.n_dim))
+        pass
 
     def update(self, group):
         """Update bound information previously written to an HDF5 group.
@@ -378,10 +217,7 @@ class Union():
             HDF5 group to write to.
 
         """
-        group.attrs['n_sample'] = self.n_sample
-        group.attrs['n_reject'] = self.n_reject
-        group['points'].resize(self.points.shape)
-        group['points'][...] = self.points
+        pass
 
     @classmethod
     def read(cls, group, rng=None):
@@ -400,33 +236,7 @@ class Union():
             The bound.
 
         """
-        bound = cls()
-
-        if rng is None:
-            bound.rng = np.random.default_rng()
-        else:
-            bound.rng = rng
-
-        for key in ['n_dim', 'log_v_all', 'enlarge_per_dim', 'n_points_min',
-                    'n_sample', 'n_reject']:
-            setattr(bound, key, group.attrs[key])
-
-        if group.attrs['unit']:
-            bound.cube = UnitCube.read(group['cube'], rng=bound.rng)
-
-        if group.attrs['bound_class'] == 'Ellipsoid':
-            bound_class = Ellipsoid
-        else:
-            bound_class = UnitCubeEllipsoidMixture
-
-        bound.bounds = [bound_class.read(
-            group['bound_{}'.format(i)], rng=bound.rng)
-            for i in range(len(bound.log_v_all))]
-        bound.points_bounds = [np.array(group['points_bound_{}'.format(i)]) for
-                               i in range(len(bound.log_v_all))]
-        bound.points = np.array(group['points'])
-
-        return bound
+        pass
 
     def reset(self, rng=None):
         """Reset random number generation and any progress, if applicable.
@@ -438,13 +248,4 @@ class Union():
             generation is not reset. Default is None.
 
         """
-        self.points = np.zeros((0, self.n_dim))
-        self.n_sample = 0
-        self.n_reject = 0
-
-        if rng is not None:
-            self.rng = rng
-            if self.cube is not None:
-                self.cube.reset(rng)
-            for bound in self.bounds:
-                bound.reset(rng)
+        pass

@@ -85,63 +85,7 @@ class NautilusBound():
             The bound.
 
         """
-        bound = cls()
-        bound.n_dim = points.shape[1]
-
-        if periodic is not None:
-            bound.shift = PhaseShift.compute(points[log_l >= log_l_min],
-                                             periodic)
-            points = bound.shift.transform(points)
-        else:
-            bound.shift = None
-
-        bound.neural_bounds = []
-
-        multi_ellipsoid = Union.compute(
-            points[log_l >= log_l_min], enlarge_per_dim=enlarge_per_dim,
-            n_points_min=n_points_min, bound_class=Ellipsoid,
-            rng=rng)
-
-        while multi_ellipsoid.split(allow_overlap=False):
-            pass
-
-        for ellipsoid in multi_ellipsoid.bounds:
-            select = ellipsoid.contains(points)
-            bound.neural_bounds.append(NeuralBound.compute(
-                points[select], log_l[select], log_l_min,
-                enlarge_per_dim=enlarge_per_dim, n_networks=n_networks,
-                neural_network_kwargs=neural_network_kwargs, pool=pool,
-                rng=rng))
-
-        bound.outer_bound = Union.compute(
-            points[log_l >= log_l_min], enlarge_per_dim=enlarge_per_dim,
-            n_points_min=n_points_min, bound_class=UnitCubeEllipsoidMixture,
-            rng=rng)
-
-        # If the single bounding ellipsoid is too large, split ellipsoids
-        # further.
-        while bound.outer_bound.log_v - log_v_target > np.log(
-                split_threshold * enlarge_per_dim**points.shape[1]):
-            if not bound.outer_bound.split():
-                break
-
-        # If the ellipsoid union is still too large, check whether some
-        # ellipsoids have too low densities and should be dropped.
-        while bound.outer_bound.log_v - log_v_target > np.log(
-                split_threshold * enlarge_per_dim**points.shape[1]):
-            if not bound.outer_bound.trim():
-                break
-
-        if rng is None:
-            bound.rng = np.random.default_rng()
-        else:
-            bound.rng = rng
-
-        bound.points = np.zeros((0, points.shape[1]))
-        bound.n_sample = 0
-        bound.n_reject = 0
-
-        return bound
+        pass
 
     def contains(self, points):
         """Check whether points are contained in the bound.
@@ -159,14 +103,7 @@ class NautilusBound():
             the bound.
 
         """
-        if self.shift is not None:
-            points = self.shift.transform(points)
-        in_bound = self.outer_bound.contains(points)
-        if len(self.neural_bounds) > 0:
-            in_bound = in_bound & np.any(
-                [bound.contains(points) for bound in self.neural_bounds],
-                axis=0)
-        return in_bound
+        pass
 
     @threadpool_limits.wrap(limits=1)
     def _reset_and_sample(self, n_points=100, rng=None):
@@ -186,9 +123,7 @@ class NautilusBound():
             The bound.
 
         """
-        self.reset(rng=rng)
-        self.sample(n_points=n_points, return_points=False)
-        return self
+        pass
 
     def sample(self, n_points=100, return_points=True, pool=None):
         """Sample points from the the bound.
@@ -209,39 +144,7 @@ class NautilusBound():
             Points as two-dimensional array of shape (n_points, n_dim).
 
         """
-        if len(self.points) < n_points:
-            if pool is None:
-                while len(self.points) < n_points:
-                    n_sample = 1000
-                    points = self.outer_bound.sample(n_sample)
-                    in_bound = np.any([bound.contains(points) for bound in
-                                       self.neural_bounds], axis=0)
-                    points = points[in_bound]
-                    self.points = np.vstack([self.points, points])
-                    self.n_sample += n_sample
-                    self.n_reject += n_sample - len(points)
-            else:
-                n_jobs = pool.size
-                n_points_per_job = (
-                    (max(n_points - len(self.points), 10000)) // n_jobs) + 1
-                func = partial(self._reset_and_sample, n_points_per_job)
-                rngs = [np.random.default_rng(seed) for seed in
-                        np.random.SeedSequence(self.rng.integers(
-                            2**32 - 1)).spawn(n_jobs)]
-                bounds = pool.map(func, rngs)
-                for bound in bounds:
-                    self.points = np.vstack([self.points, bound.points])
-                    self.n_sample += bound.n_sample
-                    self.n_reject += bound.n_reject
-                    self.outer_bound.n_sample += bound.outer_bound.n_sample
-                    self.outer_bound.n_reject += bound.outer_bound.n_reject
-
-        if return_points:
-            points = self.points[:n_points]
-            self.points = self.points[n_points:]
-            if self.shift is not None:
-                points = self.shift.transform(points, inverse=True)
-            return points
+        pass
 
     @property
     def log_v(self):
@@ -254,11 +157,7 @@ class NautilusBound():
             accurate as more points are sampled.
 
         """
-        if self.n_sample == 0:
-            self.sample(return_points=False)
-
-        return self.outer_bound.log_v + np.log(
-            1.0 - self.n_reject / self.n_sample)
+        pass
 
     @property
     def n_ell(self):
@@ -270,8 +169,7 @@ class NautilusBound():
             The number of ellipsoids.
 
         """
-        return np.sum([np.any(~bound.dim_cube) for bound in
-                       self.outer_bound.bounds])
+        pass
 
     @property
     def n_net(self):
@@ -283,11 +181,7 @@ class NautilusBound():
             The number of neural networks.
 
         """
-        if self.neural_bounds[0].emulator is not None:
-            return len(self.neural_bounds) * len(
-                self.neural_bounds[0].emulator.neural_networks)
-        else:
-            return 0
+        pass
 
     def write(self, group):
         """Write the bound to an HDF5 group.
@@ -298,23 +192,7 @@ class NautilusBound():
             HDF5 group to write to.
 
         """
-        group.attrs['type'] = 'NautilusBound'
-        group.attrs['n_dim'] = self.n_dim
-
-        if self.shift is not None:
-            self.shift.write(group.create_group('shift'))
-
-        group.attrs['n_neural_bounds'] = len(self.neural_bounds)
-
-        for i, neural_bound in enumerate(self.neural_bounds):
-            neural_bound.write(group.create_group('neural_bound_{}'.format(i)))
-
-        self.outer_bound.write(group.create_group('outer_bound'))
-
-        group.create_dataset('points', data=self.points,
-                             maxshape=(None, self.n_dim))
-        group.attrs['n_sample'] = self.n_sample
-        group.attrs['n_reject'] = self.n_reject
+        pass
 
     def update(self, group):
         """Update bound information previously written to an HDF5 group.
@@ -325,11 +203,7 @@ class NautilusBound():
             HDF5 group to write to.
 
         """
-        group.attrs['n_sample'] = self.n_sample
-        group.attrs['n_reject'] = self.n_reject
-        self.outer_bound.update(group['outer_bound'])
-        group['points'].resize(self.points.shape)
-        group['points'][...] = self.points
+        pass
 
     @classmethod
     def read(cls, group, rng=None):
@@ -348,36 +222,7 @@ class NautilusBound():
             The bound.
 
         """
-        bound = cls()
-
-        if rng is None:
-            bound.rng = np.random.default_rng()
-        else:
-            bound.rng = rng
-
-        bound.n_dim = group.attrs['n_dim']
-
-        if 'shift' in group:
-            bound.shift = PhaseShift.read(group['shift'])
-        else:
-            bound.shift = None
-
-        bound.neural_bounds = []
-        i = 0
-        while 'neural_bound_{}'.format(i) in group:
-            bound.neural_bounds.append(NeuralBound.read(
-                group['neural_bound_{}'.format(i)],
-                rng=bound.rng))
-            i += 1
-
-        bound.outer_bound = Union.read(
-            group['outer_bound'], rng=rng)
-
-        bound.points = np.array(group['points'])
-        bound.n_sample = group.attrs['n_sample']
-        bound.n_reject = group.attrs['n_reject']
-
-        return bound
+        pass
 
     def reset(self, rng=None):
         """Reset random number generation and any progress, if applicable.
@@ -389,9 +234,4 @@ class NautilusBound():
             generation is not reset. Default is None.
 
         """
-        self.points = np.zeros((0, self.n_dim))
-        self.n_sample = 0
-        self.n_reject = 0
-        self.outer_bound.reset(rng)
-        if rng is not None:
-            self.rng = rng
+        pass

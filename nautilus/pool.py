@@ -12,8 +12,7 @@ def initialize_worker(likelihood):
         Likelihood function that each worker will evaluate.
 
     """
-    global LIKELIHOOD
-    LIKELIHOOD = likelihood
+    pass
 
 
 def likelihood_worker(*args):
@@ -78,10 +77,7 @@ class NautilusPool:
             Result of applying the function to all values in the iterable.
 
         """
-        if 'distributed.client.Client' in str(type(self.pool)):
-            return list(self.pool.gather(self.pool.map(func, iterable)))
-        else:
-            return list(self.pool.map(func, iterable))
+        pass
 
     @property
     def size(self):
@@ -99,9 +95,4 @@ class NautilusPool:
 
 
         """
-        if 'distributed.client.Client' in str(type(self.pool)):
-            return len(self.pool.nthreads())
-        for attr in ['_processes', '_max_workers', 'size', 'nt']:
-            if hasattr(self.pool, attr):
-                return getattr(self.pool, attr)
-        raise ValueError('Cannot determine size of pool.')
+        pass

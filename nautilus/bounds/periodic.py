@@ -35,17 +35,7 @@ class PhaseShift():
             The bound.
 
         """
-        bound = cls()
-        bound.periodic = periodic
-        bound.centers = np.zeros(len(periodic))
-
-        for i, dim in enumerate(periodic):
-            x = np.sort(points[:, dim])
-            dx = np.append(np.diff(x), x[0] - (x[-1] - 1))
-            bound.centers[i] = (
-                x[np.argmax(dx)] + np.amax(dx) / 2.0 + 0.5) % 1
-
-        return bound
+        pass
 
     def transform(self, points, inverse=False):
         """Apply the phase shift.
@@ -65,11 +55,7 @@ class PhaseShift():
             Transformed points.
 
         """
-        points_t = np.copy(points)
-        for i, dim in enumerate(self.periodic):
-            points_t[:, dim] = (points_t[:, dim] + (-1 if inverse else +1) *
-                                (-self.centers[i] + 0.5)) % 1
-        return points_t
+        pass
 
     def write(self, group):
         """Write the bound to an HDF5 group.
@@ -80,9 +66,7 @@ class PhaseShift():
             HDF5 group to write to.
 
         """
-        group.attrs['type'] = 'PhaseShift'
-        group.attrs['periodic'] = self.periodic
-        group.attrs['centers'] = self.centers
+        pass
 
     @classmethod
     def read(cls, group, rng=None):
@@ -101,9 +85,4 @@ class PhaseShift():
             The bound.
 
         """
-        bound = cls()
-
-        bound.periodic = group.attrs['periodic']
-        bound.centers = group.attrs['centers']
-
-        return bound
+        pass
